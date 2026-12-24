@@ -63,6 +63,6 @@ ec_glove::JointAngles ToRadians(const ec_glove::EncoderValues& ticks) {
 }
 ```
 
-把示例中的合成角度替换为 `ToRadians(index_ticks)` 等四组标定帧和 `ToRadians(current_ticks)`。每帧单独传入对应的 `EncoderValidity`。调用 `AppendSample` 前须确认该帧 50 路全部有效，调用 `Update` 时保留各通道的实际有效状态。
+接入自己的数据时，将示例中的角度数组替换为 `ToRadians(index_ticks)` 等四组标定帧和 `ToRadians(current_ticks)`。每帧单独传入对应的 `EncoderValidity`。调用 `AppendSample` 前须确认该帧 50 路全部有效，调用 `Update` 时保留各通道的实际有效状态。
 
 如果已有 Core 的 `EncoderSnapshot`，先检查 `Complete()`，再调用 `Angles()` 即可得到弧度数组。快照 ID 0～3 依次为食指、中指、无名指和小指与拇指接触。四帧都需要完整。使用 `Glove::ReadJointAngles()` 取得的数组也已是弧度，无需再次换算。  

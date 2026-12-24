@@ -1,6 +1,7 @@
 # V2 手套离线解算示例
 
-用一份 C++ 程序演示如何将四组对指接触数据标定到内存，再用一帧关节角解算 21 个 MediaPipe 关键点。无需连接手套。
+用一份 C++ 程序演示如何调用core，通过四组对指接触标定，再用一帧关节角解算 21 个 MediaPipe 关键点。  
+无需连接手套。
 
 ## 编译运行
 
@@ -17,9 +18,11 @@ CMake 通过 `find_package(ec_glove_core 2.4.0 CONFIG REQUIRED)` 查找已安装
 
 ## 替换示例数据
 
-从 PDO 角度码开始接入时，请参阅 [V2 编码器角度、标定限位与左右手 offset 表](PDO_ANGLES.md)。
+`main.cpp` 默认使用左手。四组接触数组取自本机 `~/.config/ec-glove/calibration/v2/left.yaml`，已按当前配置还原为 Core 所需的输入弧度，并直接写入源码。运行时无需个人 YAML 文件。
 
-在 `main.cpp` 中选择 `HandSide::kLeft` 或 `HandSide::kRight`。同一次标定和解算应使用同一只手的数据。
+示例沿用 Core 的 V2 默认手指几何。若个人文件还包含单独拟合的手指几何，直接加载整份个人标定得到的关键点坐标可能与示例不同。
+
+`current_angles` 默认回放 `index_contact`，可查看拇指指尖（第 4 点）和食指指尖（第 8 点）的输出坐标。切换为 `HandSide::kRight` 时，请同时换用右手的四组接触数据和当前帧。
 
 | 变量 | 采集姿势 |
 | --- | --- |
@@ -27,15 +30,32 @@ CMake 通过 `find_package(ec_glove_core 2.4.0 CONFIG REQUIRED)` 查找已安装
 | `middle_contact` | 拇指与中指指尖接触 |
 | `ring_contact` | 拇指与无名指指尖接触 |
 | `little_contact` | 拇指与小指指尖接触 |
-| `current_angles` | 需要解算的任意一帧 |
+| `current_angles` | 默认使用拇指与食指接触帧，可替换为任意实测帧 |
 
-这五帧均为合成数据，仅演示接口调用。请把每帧替换为完整的 `JointAngles` 数组。每帧包含 50 个以弧度为单位的原始角度，按逻辑 PDO 顺序排列。
+四组接触标定帧和当前帧都使用 `JointAngles`，每帧包含 50 个 `double`，单位为弧度（rad）。
+
+### 角度输入
+
+如果拿到的是 PDO 的 `uint16_t` 角度码 `raw`，每个通道只需换算一次。
+
+```cpp
+constexpr double pi = 3.14159265358979323846;
+const double angle_rad = static_cast<double>(raw) * (2.0 * pi) / 65535.0 - pi;
+```
+
+标零位置的角度码约为 32767，换算后接近 0 rad。**Core 自动处理通道方向和模型偏移，无需手动取反或加 offset。**
+
+如果使用 `Glove::ReadJointAngles()` 或 `EncoderSnapshot::Angles()`，得到的数组已经是弧度，可直接传给 `AppendSample()` 或 `Update()`。
+
+### 通道顺序与有效性
+
+按逻辑 PDO 顺序填入数组，每指内部按逻辑通道 0–9 排列。
 
 | 手指 | 拇指 | 食指 | 中指 | 无名指 | 小指 |
 | --- | --- | --- | --- | --- | --- |
 | 数组下标 | 0–9 | 10–19 | 20–29 | 30–39 | 40–49 |
 
-每指内部按 CS 0–9 排列。Core 会处理方向和偏移，请勿提前取反或叠加标定偏移。示例假定每帧所有通道均有效。实际使用时应传入每帧对应的 `EncoderValidity`，标定帧要求全部 50 路有效。
+示例假定所有通道均有效。接入实际数据时，请按每帧的在线标志填写 `EncoderValidity`。每组接触标定都要求 50 路全部有效。
 
 ## 初始化与后处理
 
